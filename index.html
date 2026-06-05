@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Keeb — Keyboard &amp; Combo Tester</title>
+<style>
+  :root {
+    --u: 42px;          /* one key unit */
+    --gap: 6px;
+    --bg: #0f1115;
+    --panel: #151926;
+    --key: #1c2030;
+    --edge: #2c3346;
+    --txt: #cdd3e0;
+    --muted: #8a93a8;
+    --held: #3b82f6;
+    --tested: #1e3a5f;
+    --pass: #22c55e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--txt);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 28px clamp(16px, 4vw, 48px);
+  }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--txt); }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  a { color: #60a5fa; }
+
+  /* ---- keyboard ---- */
+  .board { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+  .krow { display: flex; gap: var(--gap); margin-bottom: var(--gap); }
+  .krow:last-child { margin-bottom: 0; }
+  .spacer { height: var(--u); flex: none; }
+  .key {
+    height: var(--u); flex: none;
+    background: var(--key);
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: var(--txt);
+    user-select: none; cursor: default;
+    box-shadow: 0 2px 0 #0a0c11;
+    transition: background .04s, transform .04s;
+  }
+  .key.tested { background: var(--tested); border-color: #2f5a8a; }
+  .key.held {
+    background: var(--held); border-color: #7cb0ff; color: #fff;
+    transform: translateY(2px); box-shadow: none;
+  }
+  .clusters { display: flex; gap: 18px; align-items: flex-start; }
+  .nav { display: flex; flex-direction: column; gap: 14px; }
+  .arrows .krow { justify-content: center; }
+  .modblock { margin-top: 24px; }
+  .modlabel {
+    font-size: 12px; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--muted); margin: 0 0 10px;
+  }
+  .key.blank { background: transparent; border: 1px solid #1b2030; box-shadow: none; }
+
+  /* ---- combos ---- */
+  .panel {
+    margin-top: 34px; background: var(--panel);
+    border: 1px solid var(--edge); border-radius: 12px;
+    padding: 20px; max-width: 760px;
+  }
+  .note {
+    font-size: 12.5px; color: var(--muted);
+    background: #11202e; border: 1px solid #1d3a52;
+    border-radius: 8px; padding: 10px 12px; margin: 0 0 16px;
+  }
+  .live {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 0 16px; min-height: 30px;
+  }
+  .live .lab { color: var(--muted); font-size: 12px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  kbd {
+    font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--key); border: 1px solid var(--edge);
+    border-bottom-width: 2px; border-radius: 5px;
+    padding: 4px 7px; color: var(--txt);
+  }
+  ul.combos { list-style: none; margin: 0 0 16px; padding: 0; }
+  ul.combos li {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 10px; border-radius: 8px;
+    border: 1px solid transparent;
+  }
+  ul.combos li.active { border-color: var(--held); background: #16233b; }
+  ul.combos li.passed .lbl { color: var(--muted); }
+  .check {
+    width: 22px; height: 22px; flex: none; border-radius: 6px;
+    border: 1px solid var(--edge); background: var(--key);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 14px; color: transparent;
+  }
+  li.passed .check { background: var(--pass); border-color: var(--pass); color: #04210f; }
+  .lbl {
+    flex: 1 1 auto; background: transparent; border: none;
+    color: var(--txt); font: inherit; padding: 4px 2px; min-width: 80px;
+    border-bottom: 1px solid transparent;
+  }
+  .lbl:focus { outline: none; border-bottom-color: var(--edge); }
+  .combo-keys { display: flex; gap: 5px; flex-wrap: wrap; flex: 0 0 auto; }
+  .del {
+    flex: none; background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-size: 16px; padding: 4px 6px; border-radius: 6px;
+  }
+  .del:hover { color: #f87171; background: #2a1416; }
+
+  .grip {
+    flex: none; cursor: grab; color: var(--muted);
+    font-size: 14px; line-height: 1; padding: 0 2px; user-select: none;
+  }
+  .grip:active { cursor: grabbing; }
+  ul.combos li.dragging { opacity: .4; }
+  ul.combos li.drop-before { box-shadow: inset 0 3px 0 var(--held); }
+  ul.combos li.drop-after  { box-shadow: inset 0 -3px 0 var(--held); }
+  ul.combos li.section {
+    margin-top: 12px; padding: 10px 10px 6px;
+    border-top: 1px solid var(--edge); border-radius: 0;
+  }
+  ul.combos li.section:first-child { margin-top: 0; border-top: none; padding-top: 2px; }
+  .sec-lbl { font-weight: 700; color: var(--txt); }
+  .caret {
+    flex: none; background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-size: 11px; padding: 2px 4px; border-radius: 5px; width: 20px;
+  }
+  .caret:hover { color: var(--txt); background: #252b3d; }
+  .sec-count {
+    flex: none; color: var(--muted); font-size: 12px;
+    font-variant-numeric: tabular-nums; padding-right: 4px;
+  }
+  ul.combos li.drop-into {
+    background: #16233b; border-color: var(--held); box-shadow: none;
+  }
+
+  .addrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  input.text {
+    background: var(--key); border: 1px solid var(--edge); border-radius: 7px;
+    color: var(--txt); font: inherit; padding: 8px 10px; min-width: 160px;
+  }
+  .capture {
+    min-width: 150px; min-height: 36px; display: flex; align-items: center;
+    gap: 5px; flex-wrap: wrap; padding: 4px 8px;
+    border: 1px dashed var(--edge); border-radius: 7px; color: var(--muted);
+  }
+  button.btn {
+    background: var(--key); border: 1px solid var(--edge); border-radius: 7px;
+    color: var(--txt); font: inherit; padding: 8px 14px; cursor: pointer;
+  }
+  button.btn:hover { background: #252b3d; }
+  button.btn:disabled { opacity: .45; cursor: default; }
+  button.btn.rec { border-color: #b91c1c; }
+  button.btn.rec.on { background: #b91c1c; color: #fff; }
+  button.btn.primary { border-color: var(--held); }
+  .count { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .toolbar { display: flex; gap: 8px; margin: 16px 0 0; flex-wrap: wrap; }
+
+  /* ---- live JSON panel ---- */
+  .workspace { display: flex; gap: 18px; align-items: stretch; flex-wrap: wrap; }
+  .workspace .panel { margin-top: 34px; }
+  .jsonwrap {
+    flex: 1 1 380px; min-width: 320px;
+    display: flex; flex-direction: column;
+  }
+  .jsonbar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .jsonstatus { font-size: 12.5px; color: var(--muted); }
+  .jsonstatus.ok { color: var(--pass); }
+  .jsonstatus.err { color: #f87171; }
+  .jsonbar .btn { margin-left: auto; }
+  .jsoned {
+    flex: 1 1 auto; width: 100%; min-height: 280px; resize: vertical;
+    background: var(--key); border: 1px solid var(--edge); border-radius: 8px;
+    color: var(--txt); padding: 12px 14px; tab-size: 2;
+    font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .jsoned:focus { outline: none; border-color: var(--held); }
+</style>
+</head>
+<body>
+  <h1>Keeb</h1>
+  <p class="sub">Press keys to test them. Step through the combo checklist below — each combo auto-checks when you press it.</p>
+
+  <div class="board">
+    <div id="main"></div>
+    <div class="clusters">
+      <div class="nav">
+        <div id="pg"></div>
+        <div class="arrows" id="arrows"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modblock">
+    <div class="modlabel">Modifier Keys</div>
+    <div id="modkeys"></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn" id="resetKeys">Reset</button>
+  </div>
+
+  <div class="workspace">
+   <div class="panel">
+    <h2>Combination checklist</h2>
+    <p class="note">
+      Auto-detect works for combos the page can see. Some combinations are
+      grabbed by the OS/browser first (e.g. <kbd>Cmd</kbd>+<kbd>Tab</kbd>,
+      <kbd>Cmd</kbd>+<kbd>Space</kbd>, <kbd>Cmd</kbd>+<kbd>Q</kbd>) and won't
+      auto-check — use the box to mark those by hand.
+    </p>
+
+    <div class="live">
+      <span class="lab">Holding:</span>
+      <div class="chips" id="live"><span style="color:var(--muted)">—</span></div>
+    </div>
+
+    <p class="count" id="count"></p>
+    <ul class="combos" id="list"></ul>
+
+    <div class="addrow">
+      <input class="text" id="label" placeholder="Label (e.g. Paste)" />
+      <div class="capture" id="capture"><span>press a combo…</span></div>
+      <button class="btn rec" id="rec">Record</button>
+      <button class="btn primary" id="add" disabled>Add combo</button>
+      <button class="btn" id="addSection">+ Section</button>
+    </div>
+   </div>
+
+   <div class="panel jsonwrap" id="jsonPanel">
+      <div class="jsonbar">
+        <span class="jsonstatus" id="jsonStatus"></span>
+        <button class="btn" id="copyJson">Copy</button>
+      </div>
+      <textarea class="jsoned" id="jsonEditor" spellcheck="false"></textarea>
+   </div>
+  </div>
+
+<script>
+"use strict";
+
+// ---------- key layout ----------
+// Each entry: {c: event.code, l: label, w?: width-in-units} or {sp: spacer-units}
+const ROWS = [
+  [ {c:"Escape",l:"Esc"} ],
+  [ {c:"Backquote",l:"`"},{c:"Digit1",l:"1"},{c:"Digit2",l:"2"},{c:"Digit3",l:"3"},
+    {c:"Digit4",l:"4"},{c:"Digit5",l:"5"},{c:"Digit6",l:"6"},{c:"Digit7",l:"7"},
+    {c:"Digit8",l:"8"},{c:"Digit9",l:"9"},{c:"Digit0",l:"0"},{c:"Minus",l:"-"},
+    {c:"Equal",l:"="},{c:"Backspace",l:"⌫",w:2} ],
+  [ {c:"Tab",l:"Tab",w:1.5},{c:"KeyQ",l:"Q"},{c:"KeyW",l:"W"},{c:"KeyE",l:"E"},
+    {c:"KeyR",l:"R"},{c:"KeyT",l:"T"},{c:"KeyY",l:"Y"},{c:"KeyU",l:"U"},
+    {c:"KeyI",l:"I"},{c:"KeyO",l:"O"},{c:"KeyP",l:"P"},{c:"BracketLeft",l:"["},
+    {c:"BracketRight",l:"]"},{c:"Backslash",l:"\\",w:1.5} ],
+  [ {c:"CapsLock",l:"Caps",w:1.75},{c:"KeyA",l:"A"},{c:"KeyS",l:"S"},{c:"KeyD",l:"D"},
+    {c:"KeyF",l:"F"},{c:"KeyG",l:"G"},{c:"KeyH",l:"H"},{c:"KeyJ",l:"J"},
+    {c:"KeyK",l:"K"},{c:"KeyL",l:"L"},{c:"Semicolon",l:";"},{c:"Quote",l:"'"},
+    {c:"Enter",l:"Enter",w:2.25} ],
+  [ {c:"ShiftLeft",l:"Shift",w:2.25},{c:"KeyZ",l:"Z"},{c:"KeyX",l:"X"},{c:"KeyC",l:"C"},
+    {c:"KeyV",l:"V"},{c:"KeyB",l:"B"},{c:"KeyN",l:"N"},{c:"KeyM",l:"M"},
+    {c:"Comma",l:","},{c:"Period",l:"."},{c:"Slash",l:"/"} ],
+  [ {c:"ControlLeft",l:"Ctrl",w:1.25},{c:"MetaLeft",l:"Cmd",w:1.25},{c:"AltLeft",l:"Alt",w:1.25},
+    {c:"Space",l:"Space",w:6.25} ],
+];
+
+// Side-agnostic modifier mapping for combo matching/display.
+const MODS = {
+  ShiftLeft:"Shift", ShiftRight:"Shift",
+  ControlLeft:"Ctrl", ControlRight:"Ctrl",
+  AltLeft:"Alt", AltRight:"Alt",
+  MetaLeft:"Meta", MetaRight:"Meta",
+};
+const MOD_ORDER = ["Ctrl","Shift","Alt","Meta"];
+
+// Friendly labels for the live readout & combo chips.
+const FRIENDLY = {
+  Ctrl:"Ctrl", Shift:"Shift", Alt:"Alt", Meta:"Cmd",
+  Space:"Space", Enter:"Enter", Tab:"Tab", Backspace:"⌫", Escape:"Esc",
+  CapsLock:"Caps", Backquote:"`", Minus:"-", Equal:"=", BracketLeft:"[",
+  BracketRight:"]", Backslash:"\\", Semicolon:";", Quote:"'", Comma:",",
+  Period:".", Slash:"/", ContextMenu:"Menu", PageUp:"PgUp", PageDown:"PgDn",
+  ArrowUp:"↑", ArrowDown:"↓", ArrowLeft:"←", ArrowRight:"→",
+  NumpadDivide:"Num /", NumpadMultiply:"Num *", NumpadAdd:"Num +",
+};
+function friendly(tok) {
+  if (FRIENDLY[tok]) return FRIENDLY[tok];
+  if (tok.startsWith("Key")) return tok.slice(3);
+  if (tok.startsWith("Digit")) return tok.slice(5);
+  return tok;
+}
+
+const DEFAULTS = [
+  { id:"smprhmh48", type:"section", label:"Navigation" },
+  { id:"c2",        label:"Cut",                    tokens:["Meta","KeyX"] },
+  { id:"c3",        label:"Paste",                  tokens:["Meta","KeyV"] },
+  { id:"c4",        label:"Undo",                   tokens:["Meta","KeyZ"] },
+  { id:"c5",        label:"Redo",                   tokens:["Meta","KeyY"] },
+  { id:"c6",        label:"Redo (alt)",             tokens:["Meta","Shift","KeyZ"] },
+  { id:"c11",       label:"Word jump right",        tokens:["Meta","ArrowRight"] },
+  { id:"umprfdfc8", label:"Word Forward",           tokens:["Alt","KeyF"] },
+  { id:"umprfdjyb", label:"Word Backward",          tokens:["Alt","KeyB"] },
+  { id:"umprh1uo3", label:"End of Line",            tokens:["Ctrl","KeyA"] },
+  { id:"umpri3sh5", label:"Beginning of Line",      tokens:["Ctrl","KeyE"] },
+  { id:"smprhmun1", type:"section", label:"Window Management" },
+  { id:"umprfezl5", label:"Maximize",               tokens:["Ctrl","Alt","Enter"] },
+  { id:"umprffl4p", label:"Right Half Window",      tokens:["Ctrl","Alt","ArrowRight"] },
+  { id:"umprffdv0", label:"Left Half Window",       tokens:["Ctrl","Alt","ArrowLeft"] },
+  { id:"umprgqt44", label:"App Switch Fwd",         tokens:["Meta","Tab"] },
+  { id:"umprgr976", label:"App Switch Bwd",         tokens:["Meta","Shift","Tab"] },
+  { id:"smpri1o8h", type:"section", label:"Applications" },
+  { id:"umprfehup", label:"Tmux window left",       tokens:["Shift","ArrowLeft"] },
+  { id:"umprfemzf", label:"Tmux window right",      tokens:["Shift","ArrowRight"] },
+  { id:"umpriakfk", label:"Browser Undo Tab Close", tokens:["Shift","Meta","KeyT"] },
+  { id:"umprgpuug", label:"Browser Back Page",      tokens:["Meta","BracketLeft"] },
+  { id:"umprgq48j", label:"Browser Fwd Page",       tokens:["Meta","BracketRight"] },
+  { id:"umprgw86l", label:"Slack Up",               tokens:["Shift","Alt","ArrowUp"] },
+  { id:"umprgwker", label:"Slack Down",             tokens:["Shift","Alt","ArrowDown"] },
+  { id:"umprl0jqu", label:"Cycle App Windows Fwd",  tokens:["Meta","Backquote"] },
+  { id:"umprl11a3", label:"Cycle App Windows Bwd",  tokens:["Shift","Meta","Backquote"] },
+];
+
+const STORE_KEY = "keeb.combos.v9";
+
+// ---------- state ----------
+const held = new Set();     // codes currently down
+const tested = new Set();   // codes pressed this session (any modifier)
+const testedPlain = new Set(); // shift-symbol codes pressed WITHOUT Shift
+const testedShift = new Set(); // shift-symbol codes pressed WITH Shift held
+const keyEls = new Map();   // code -> [elements]
+let items = load();         // ordered list of sections + combos
+let draggedId = null;       // id of the row currently being dragged
+const collapsed = new Set();// section ids collapsed this session (not persisted)
+
+let recording = false;
+let recordMax = [];         // largest token set captured this record session
+
+function isSection(it) { return it.type === "section"; }
+function isCombo(it) { return !isSection(it); }
+
+// ---------- build keyboard ----------
+function unit(w) { return `calc(var(--u) * ${w} + var(--gap) * ${w - 1})`; }
+
+function makeKey(code, label, w) {
+  const k = document.createElement("div");
+  k.className = "key";
+  k.dataset.code = code;
+  k.style.width = unit(w || 1);
+  const s = document.createElement("span");
+  s.textContent = label;
+  k.appendChild(s);
+  if (!keyEls.has(code)) keyEls.set(code, []);
+  keyEls.get(code).push(k);   // a code may have several tiles (main + Modifier Keys)
+  return k;
+}
+function makeBlank(w) {
+  const d = document.createElement("div");
+  d.className = "key blank";   // inert placeholder to preserve keyboard layout
+  d.style.width = unit(w || 1);
+  return d;
+}
+function makeSpacer(w) {
+  const d = document.createElement("div");
+  d.className = "spacer";
+  d.style.width = unit(w);
+  return d;
+}
+function buildRow(specs) {
+  const r = document.createElement("div");
+  r.className = "krow";
+  for (const s of specs) {
+    r.appendChild(s.sp !== undefined ? makeSpacer(s.sp) : makeKey(s.c, s.l, s.w));
+  }
+  return r;
+}
+
+function buildKeyboard() {
+  const main = document.getElementById("main");
+  for (const row of ROWS) main.appendChild(buildRow(row));
+
+  // Navigation cluster: a 2x2 of PgUp/PgDn/Home/End above the arrow keys.
+  const pg = document.getElementById("pg");
+  pg.append(
+    buildRow([ {c:"PageUp",l:"PgUp"}, {c:"PageDown",l:"PgDn"} ]),
+    buildRow([ {c:"Home",l:"Home"}, {c:"End",l:"End"} ]),
+  );
+  const arrows = document.getElementById("arrows");
+  arrows.append(
+    buildRow([ {sp:1}, {c:"ArrowUp",l:"↑"}, {sp:1} ]),
+    buildRow([ {c:"ArrowLeft",l:"←"}, {c:"ArrowDown",l:"↓"}, {c:"ArrowRight",l:"→"} ]),
+  );
+}
+
+// Shifted symbols — the characters these physical keys produce with Shift held.
+const SHIFTED = {
+  Backquote:"~", Digit1:"!", Digit2:"@", Digit3:"#", Digit4:"$", Digit5:"%",
+  Digit6:"^", Digit7:"&", Digit8:"*", Digit9:"(", Digit0:")",
+  Minus:"_", Equal:"+", BracketLeft:"{", BracketRight:"}", Backslash:"|",
+  Semicolon:":", Quote:"\"", Comma:"<", Period:">", Slash:"?",
+};
+
+// Mirrors the main keyboard layout but shows only the shift-symbol keys;
+// every other position is blanked out to preserve the shape. Each symbol tile
+// shares its physical key's code, so it lights up when that key is pressed.
+function buildModifierKeys() {
+  const wrap = document.getElementById("modkeys");
+  for (const row of ROWS) {
+    const r = document.createElement("div");
+    r.className = "krow";
+    for (const s of row) {
+      if (s.sp !== undefined) { r.appendChild(makeSpacer(s.sp)); continue; }
+      const sym = SHIFTED[s.c];
+      if (sym) {
+        const k = makeKey(s.c, sym, s.w);
+        k.dataset.shifted = "1";   // lights only with Shift held
+        r.appendChild(k);
+      } else {
+        r.appendChild(makeBlank(s.w));
+      }
+    }
+    wrap.appendChild(r);
+  }
+}
+
+function paintKey(code) {
+  const els = keyEls.get(code);
+  if (!els) return;
+  const down = held.has(code);
+  const sh = shiftHeld();
+  const hasSym = code in SHIFTED;
+  for (const el of els) {
+    if (el.dataset.shifted) {
+      // Modifier Keys tile = the shifted character. Lights only with Shift held.
+      el.classList.toggle("held", down && sh);
+      el.classList.toggle("tested", testedShift.has(code));
+    } else if (hasSym) {
+      // Main tile of a key that has a shifted symbol = the UNSHIFTED character.
+      // Reflects the bare keypress only, so Shift+key drives the symbol tile,
+      // not this one.
+      el.classList.toggle("held", down && !sh);
+      el.classList.toggle("tested", testedPlain.has(code));
+    } else {
+      el.classList.toggle("held", down);
+      el.classList.toggle("tested", tested.has(code));
+    }
+  }
+}
+
+function releaseKey(code) {
+  if (held.has(code)) {
+    held.delete(code);
+    paintKey(code);
+  }
+}
+
+function shiftHeld() { return held.has("ShiftLeft") || held.has("ShiftRight"); }
+
+// Mark symbol keys held while Shift is down as shift-tested (sticky).
+function markShiftTested() {
+  if (!shiftHeld()) return;
+  for (const code of held) if (SHIFTED[code]) testedShift.add(code);
+}
+
+// Record a keypress into the tested set(s) according to current Shift state.
+function recordTested(code) {
+  tested.add(code);
+  if (shiftHeld()) testedShift.add(code);
+  else testedPlain.add(code);
+}
+
+// Symbol tiles depend on Shift state, so repaint them whenever Shift changes.
+function repaintShiftTiles() {
+  for (const code in SHIFTED) paintKey(code);
+}
+
+// ---------- tokens / matching ----------
+function currentTokens() {
+  const mods = new Set();
+  const others = [];
+  for (const code of held) {
+    if (MODS[code]) mods.add(MODS[code]);
+    else others.push(code);
+  }
+  return [...MOD_ORDER.filter((m) => mods.has(m)), ...others];
+}
+function tokenKey(arr) { return [...arr].sort().join("+"); }
+
+// ---------- persistence ----------
+// Items are sections ({type:"section",label}) or combos
+// ({type:"combo",label,tokens,passed}). Definitions persist across reloads;
+// pass/check state does NOT survive a refresh.
+function normalize(arr) {
+  return arr.map((it) => it.type === "section"
+    ? { id: it.id, type: "section", label: it.label || "Section" }
+    : { id: it.id, type: "combo", label: it.label || "",
+        tokens: Array.isArray(it.tokens) ? it.tokens : [], passed: false });
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return normalize(parsed);
+    }
+  } catch { /* fall through to defaults */ }
+  return normalize(DEFAULTS);
+}
+// `passed` is runtime browser state — it is never persisted or exported.
+// Only the combo/section definitions are written out.
+function serialize() {
+  return items.map((it) => isSection(it)
+    ? { id: it.id, type: "section", label: it.label }
+    : { id: it.id, type: "combo", label: it.label, tokens: it.tokens });
+}
+function save() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(serialize()));
+  syncEditor();
+}
+
+// ---------- list rendering ----------
+function makeGrip() {
+  const g = document.createElement("span");
+  g.className = "grip";
+  g.textContent = "⠿";
+  g.title = "Drag to reorder";
+  g.draggable = true;
+  return g;
+}
+
+function makeDelete(item) {
+  const del = document.createElement("button");
+  del.className = "del";
+  del.textContent = "✕";
+  del.title = "Delete";
+  del.addEventListener("click", () => {
+    items = items.filter((i) => i.id !== item.id);
+    save(); renderList(); renderCount();
+  });
+  return del;
+}
+
+// A section "owns" the run of combos after it until the next section.
+function sectionStats(sectionId) {
+  const idx = items.findIndex((i) => i.id === sectionId);
+  let passed = 0, total = 0;
+  for (let j = idx + 1; j < items.length && !isSection(items[j]); j++) {
+    total++;
+    if (items[j].passed) passed++;
+  }
+  return { passed, total };
+}
+
+function renderSection(item) {
+  const li = document.createElement("li");
+  li.className = "section";
+  li.dataset.id = item.id;
+  li.dataset.type = "section";
+  const isCollapsed = collapsed.has(item.id);
+  if (isCollapsed) li.classList.add("collapsed");
+
+  const caret = document.createElement("button");
+  caret.className = "caret";
+  caret.textContent = isCollapsed ? "▸" : "▾";
+  caret.title = isCollapsed ? "Expand" : "Collapse";
+  caret.addEventListener("click", () => {
+    if (collapsed.has(item.id)) collapsed.delete(item.id);
+    else collapsed.add(item.id);
+    renderList(); updateLive();
+  });
+
+  const lbl = document.createElement("input");
+  lbl.className = "lbl sec-lbl";
+  lbl.value = item.label;
+  lbl.addEventListener("change", () => {
+    item.label = lbl.value.trim() || item.label;
+    lbl.value = item.label;
+    save();
+  });
+
+  const stats = sectionStats(item.id);
+  const count = document.createElement("span");
+  count.className = "sec-count";
+  count.textContent = `${stats.passed}/${stats.total}`;
+
+  li.append(makeGrip(), caret, lbl, count, makeDelete(item));
+  attachDnD(li, item.id);
+  return li;
+}
+
+function renderCombo(combo, heldKey) {
+  const li = document.createElement("li");
+  li.className = "combo";
+  li.dataset.id = combo.id;
+  li.dataset.type = "combo";
+  if (combo.passed) li.classList.add("passed");
+  if (heldKey && heldKey === tokenKey(combo.tokens)) li.classList.add("active");
+
+  const check = document.createElement("div");
+  check.className = "check";
+  check.textContent = "✓";
+  check.title = "Toggle pass";
+  check.addEventListener("click", () => {
+    combo.passed = !combo.passed;
+    save(); renderList(); renderCount();
+  });
+
+  const lbl = document.createElement("input");
+  lbl.className = "lbl";
+  lbl.value = combo.label;
+  lbl.addEventListener("change", () => {
+    combo.label = lbl.value.trim() || combo.label;
+    lbl.value = combo.label;
+    save();
+  });
+
+  const keys = document.createElement("div");
+  keys.className = "combo-keys";
+  for (const tok of combo.tokens) {
+    const kb = document.createElement("kbd");
+    kb.textContent = friendly(tok);
+    keys.appendChild(kb);
+  }
+
+  li.append(makeGrip(), check, lbl, keys, makeDelete(combo));
+  attachDnD(li, combo.id);
+  return li;
+}
+
+function renderList() {
+  const list = document.getElementById("list");
+  list.textContent = "";
+  const heldKey = tokenKey(currentTokens());
+  let hidden = false;   // true while inside a collapsed section's group
+  for (const item of items) {
+    if (isSection(item)) {
+      hidden = collapsed.has(item.id);
+      list.appendChild(renderSection(item));
+    } else if (!hidden) {
+      list.appendChild(renderCombo(item, heldKey));
+    }
+  }
+}
+
+// ---------- drag & drop reordering ----------
+function clearDropMarks() {
+  document.querySelectorAll(".drop-before, .drop-after, .drop-into")
+    .forEach((el) => el.classList.remove("drop-before", "drop-after", "drop-into"));
+}
+function dropBefore(e, li) {
+  const r = li.getBoundingClientRect();
+  return (e.clientY - r.top) < r.height / 2;
+}
+// A section row + the combos under it (until the next section) move as one block.
+function blockRange(startIdx) {
+  if (isCombo(items[startIdx])) return [startIdx, startIdx + 1];
+  let j = startIdx + 1;
+  while (j < items.length && !isSection(items[j])) j++;
+  return [startIdx, j];
+}
+function moveItem(fromId, toId, before) {
+  const from = items.findIndex((i) => i.id === fromId);
+  if (from < 0) return;
+  const [s, e] = blockRange(from);
+  const block = items.slice(s, e);
+  items.splice(s, e - s);
+  let insertAt;
+  if (toId == null) {
+    insertAt = items.length;
+  } else {
+    const t = items.findIndex((i) => i.id === toId);
+    insertAt = t < 0 ? items.length : (before ? t : t + 1);
+  }
+  items.splice(insertAt, 0, ...block);
+  save(); renderList(); renderCount(); updateLive();
+}
+// Drop a combo onto a section header → file it at the top of that group.
+function fileUnderSection(comboId, sectionId) {
+  collapsed.delete(sectionId);                 // reveal so the move is visible
+  const from = items.findIndex((i) => i.id === comboId);
+  if (from < 0) return;
+  const [moved] = items.splice(from, 1);
+  const secIdx = items.findIndex((i) => i.id === sectionId);
+  items.splice(secIdx < 0 ? items.length : secIdx + 1, 0, moved);
+  save(); renderList(); renderCount(); updateLive();
+}
+function attachDnD(li, id) {
+  const grip = li.querySelector(".grip");
+  grip.addEventListener("dragstart", (e) => {
+    draggedId = id;
+    li.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", id); } catch { /* ignore */ }
+    if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(li, 12, 12);
+  });
+  grip.addEventListener("dragend", () => {
+    draggedId = null;
+    li.classList.remove("dragging");
+    clearDropMarks();
+  });
+  li.addEventListener("dragover", (e) => {
+    if (draggedId == null || draggedId === id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const dragged = items.find((i) => i.id === draggedId);
+    const target = items.find((i) => i.id === id);
+    if (dragged && isCombo(dragged) && target && isSection(target)) {
+      li.classList.add("drop-into");
+      li.classList.remove("drop-before", "drop-after");
+    } else {
+      const before = dropBefore(e, li);
+      li.classList.toggle("drop-before", before);
+      li.classList.toggle("drop-after", !before);
+      li.classList.remove("drop-into");
+    }
+  });
+  li.addEventListener("dragleave", () => {
+    li.classList.remove("drop-before", "drop-after", "drop-into");
+  });
+  li.addEventListener("drop", (e) => {
+    if (draggedId == null) return;
+    e.preventDefault();
+    const from = draggedId;
+    const dragged = items.find((i) => i.id === from);
+    const target = items.find((i) => i.id === id);
+    clearDropMarks();
+    if (dragged && isCombo(dragged) && target && isSection(target)) {
+      fileUnderSection(from, id);
+    } else {
+      moveItem(from, id, dropBefore(e, li));
+    }
+  });
+}
+
+function renderCount() {
+  const combos = items.filter(isCombo);
+  const passed = combos.filter((c) => c.passed).length;
+  document.getElementById("count").textContent = `${passed} / ${combos.length} passed`;
+}
+
+// Light update for active-row + live readout without rebuilding the list.
+function updateLive() {
+  const toks = currentTokens();
+  const live = document.getElementById("live");
+  live.textContent = "";
+  if (toks.length === 0) {
+    const s = document.createElement("span");
+    s.style.color = "var(--muted)";
+    s.textContent = "—";
+    live.appendChild(s);
+  } else {
+    for (const tok of toks) {
+      const kb = document.createElement("kbd");
+      kb.textContent = friendly(tok);
+      live.appendChild(kb);
+    }
+  }
+  const heldKey = tokenKey(toks);
+  const list = document.getElementById("list");
+  for (const li of list.children) {
+    if (li.dataset.type !== "combo") continue;
+    const it = items.find((i) => i.id === li.dataset.id);
+    li.classList.toggle("active", !!heldKey && !!it && heldKey === tokenKey(it.tokens));
+  }
+}
+
+function checkCombos() {
+  const heldKey = tokenKey(currentTokens());
+  if (!heldKey) return;
+  let changed = false;
+  for (const item of items) {
+    if (isCombo(item) && !item.passed && tokenKey(item.tokens) === heldKey) {
+      item.passed = true;
+      changed = true;
+    }
+  }
+  if (changed) { save(); renderList(); renderCount(); }
+}
+
+// ---------- recording new combos ----------
+function renderCapture() {
+  const cap = document.getElementById("capture");
+  cap.textContent = "";
+  if (recordMax.length === 0) {
+    const s = document.createElement("span");
+    s.textContent = recording ? "press a combo…" : "press a combo…";
+    cap.appendChild(s);
+  } else {
+    for (const tok of recordMax) {
+      const kb = document.createElement("kbd");
+      kb.textContent = friendly(tok);
+      cap.appendChild(kb);
+    }
+  }
+  document.getElementById("add").disabled = recordMax.length === 0;
+}
+
+function setRecording(on) {
+  recording = on;
+  const btn = document.getElementById("rec");
+  btn.classList.toggle("on", on);
+  btn.textContent = on ? "Recording…" : "Record";
+  if (on) {
+    recordMax = [];
+    held.clear();
+    keyEls.forEach((_, code) => paintKey(code));
+    document.activeElement && document.activeElement.blur();
+    renderCapture();
+  }
+}
+
+// ---------- key event handling ----------
+function isField(t) {
+  return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+}
+
+window.addEventListener("keydown", (e) => {
+  if (recording) {
+    e.preventDefault();
+    const fresh = held.size === 0;
+    held.add(e.code);
+    recordTested(e.code);
+    paintKey(e.code);
+    if (fresh) recordMax = [];
+    const t = currentTokens();
+    if (t.length > recordMax.length) recordMax = t.slice();
+    renderCapture();
+    updateLive();
+    return;
+  }
+  if (isField(e.target)) return;     // don't hijack label/text typing
+  e.preventDefault();
+  if (e.repeat) return;
+  held.add(e.code);
+  recordTested(e.code);
+  markShiftTested();
+  paintKey(e.code);
+  repaintShiftTiles();
+  checkCombos();
+  updateLive();
+});
+
+window.addEventListener("keyup", (e) => {
+  releaseKey(e.code);
+
+  // macOS quirk: while Cmd (Meta) is held, the OS does NOT deliver keyup for
+  // non-modifier keys. So releasing Cmd is often the only signal that other
+  // keys went up too — flush them, or they'd stay stuck "held".
+  if (e.code === "MetaLeft" || e.code === "MetaRight") {
+    for (const code of [...held]) {
+      if (!MODS[code]) releaseKey(code);
+    }
+  }
+
+  // Reconcile modifiers from the event's own state, in case a modifier's
+  // keyup was missed (e.g. it fired while focus was elsewhere).
+  if (!e.getModifierState("Shift"))   { releaseKey("ShiftLeft");   releaseKey("ShiftRight"); }
+  if (!e.getModifierState("Control")) { releaseKey("ControlLeft"); releaseKey("ControlRight"); }
+  if (!e.getModifierState("Alt"))     { releaseKey("AltLeft");     releaseKey("AltRight"); }
+  if (!e.getModifierState("Meta"))    { releaseKey("MetaLeft");    releaseKey("MetaRight"); }
+
+  repaintShiftTiles();   // Shift may have changed → refresh symbol tiles
+  updateLive();
+});
+
+// If focus/window is lost mid-press, stuck keys would never get keyup.
+window.addEventListener("blur", () => {
+  held.clear();
+  keyEls.forEach((_, code) => paintKey(code));
+  updateLive();
+});
+
+// ---------- controls ----------
+// The live JSON panel mirrors serialize() (definitions only — no `passed`) and
+// edits flow both ways: UI changes push out via save()→syncEditor(); typing in
+// the editor applies back into `items` on a debounce.
+function jsonString() {
+  return JSON.stringify(serialize(), null, 2);
+}
+
+function setStatus(msg, kind) {
+  const el = document.getElementById("jsonStatus");
+  el.textContent = msg;
+  el.className = "jsonstatus" + (kind ? " " + kind : "");
+}
+
+// Outbound: refresh the editor from state. Skips while hidden or while the user
+// is typing in it, so we never clobber their cursor mid-edit (mermaid.live-style).
+function syncEditor() {
+  const panel = document.getElementById("jsonPanel");
+  const ed = document.getElementById("jsonEditor");
+  if (panel.hidden || document.activeElement === ed) return;
+  ed.value = jsonString();
+  setStatus("");
+}
+
+// Inbound: parse the editor and apply it to `items`. Debounced by the input
+// handler. Invalid JSON shows an error and leaves state untouched.
+function applyEditor() {
+  const ed = document.getElementById("jsonEditor");
+  let parsed;
+  try {
+    parsed = JSON.parse(ed.value);
+  } catch (err) {
+    const m = /position (\d+)/.exec(err.message);
+    const where = m ? " (line " + (ed.value.slice(0, +m[1]).split("\n").length) + ")" : "";
+    setStatus(err.message + where, "err");
+    return;
+  }
+  if (!Array.isArray(parsed)) {
+    setStatus("Top level must be a JSON array", "err");
+    return;
+  }
+  items = normalize(parsed);
+  // Write straight to storage — calling save() would no-op syncEditor() anyway
+  // (the editor is focused), so skip the round trip.
+  localStorage.setItem(STORE_KEY, JSON.stringify(serialize()));
+  renderList(); renderCount(); updateLive();
+  setStatus("✓ applied", "ok");
+}
+
+function copyJSON() {
+  const ed = document.getElementById("jsonEditor");
+  const btn = document.getElementById("copyJson");
+  const done = () => {
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = "Copy"; }, 1000);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(ed.value).then(done, () => { fallbackCopy(ed); done(); });
+  } else {
+    fallbackCopy(ed); done();   // file:// has no Clipboard API (insecure context)
+  }
+}
+function fallbackCopy(ed) {
+  ed.select();
+  try { document.execCommand("copy"); } catch { /* nothing more we can do */ }
+  ed.setSelectionRange(0, 0);
+  ed.blur();
+}
+
+function wireControls() {
+  document.getElementById("resetKeys").addEventListener("click", () => {
+    tested.clear();
+    testedPlain.clear();
+    testedShift.clear();
+    held.clear();
+    items.forEach((it) => { if (isCombo(it)) it.passed = false; });
+    keyEls.forEach((_, code) => paintKey(code));
+    renderList(); renderCount(); updateLive();
+  });
+
+  document.getElementById("rec").addEventListener("click", () => setRecording(!recording));
+
+  document.getElementById("add").addEventListener("click", () => {
+    if (recordMax.length === 0) return;
+    const labelInput = document.getElementById("label");
+    const label = labelInput.value.trim() || recordMax.map(friendly).join(" + ");
+    items.push({
+      id: "u" + Date.now().toString(36),
+      type: "combo",
+      label,
+      tokens: recordMax.slice(),
+      passed: false,
+    });
+    save(); renderList(); renderCount();
+    labelInput.value = "";
+    recordMax = [];
+    setRecording(false);
+    renderCapture();
+  });
+
+  document.getElementById("addSection").addEventListener("click", () => {
+    items.push({ id: "s" + Date.now().toString(36), type: "section", label: "New section" });
+    save(); renderList(); renderCount();
+    const labels = document.querySelectorAll("#list .sec-lbl");
+    const last = labels[labels.length - 1];
+    if (last) { last.focus(); last.select(); }
+  });
+
+  const editor = document.getElementById("jsonEditor");
+  let applyTimer = 0;
+  editor.addEventListener("input", () => {
+    clearTimeout(applyTimer);
+    applyTimer = setTimeout(applyEditor, 300);
+  });
+
+  document.getElementById("copyJson").addEventListener("click", copyJSON);
+}
+
+// ---------- init ----------
+buildKeyboard();
+buildModifierKeys();
+wireControls();
+renderList();
+renderCount();
+renderCapture();
+updateLive();
+syncEditor();
+</script>
+</body>
+</html>
